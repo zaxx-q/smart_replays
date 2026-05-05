@@ -14,26 +14,29 @@
 
 from .globals import user32
 
+import os
 import ctypes
-from ctypes import wintypes
 import winsound
+from ctypes import wintypes
 from pathlib import Path
 from datetime import datetime
 from contextlib import suppress
-import os
-
-GetTickCount64 = ctypes.windll.kernel32.GetTickCount64
-GetTickCount64.restype = ctypes.c_ulonglong
 
 
+# This module contains technical functions that doesn't interact with obs lib.
 class LASTINPUTINFO(ctypes.Structure):
-    _fields_ = [("cbSize", wintypes.UINT),
-                ("dwTime", wintypes.DWORD)]
+    _fields_ = [('cbSize', wintypes.UINT), ('dwTime', wintypes.DWORD)]
 
 
-def _print(*values, sep: str | None = None, end: str | None = None, file=None, flush: bool = False):
-    str_time = datetime.now().strftime(f"%d.%m.%Y %H:%M:%S")
-    print(f"[{str_time}]", *values, sep=sep, end=end, file=file, flush=flush)
+def _print(
+    *values,
+    sep: str | None = None,
+    end: str | None = None,
+    file=None,
+    flush: bool = False,
+):
+    str_time = datetime.now().strftime('%d.%m.%Y %H:%M:%S')
+    print(f'[{str_time}]', *values, sep=sep, end=end, file=file, flush=flush)
 
 
 def get_active_window_pid() -> int | None:
@@ -48,31 +51,30 @@ def get_active_window_pid() -> int | None:
 
 def get_executable_path(pid: int) -> Path:
     """
-    Gets path of process's executable.
+    Retrieves the process executable path.
 
-    :param pid: process ID.
+    :param pid: Process ID.
     :return: Executable path.
     """
     process_handle = ctypes.windll.kernel32.OpenProcess(0x0400 | 0x0010, False, pid)
     # PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
 
     if not process_handle:
-        raise OSError(f"Process {pid} does not exist.")
+        raise OSError(f'Process {pid} does not exist.')
 
     filename_buffer = ctypes.create_unicode_buffer(260)  # Windows path is 260 characters max.
     result = ctypes.windll.psapi.GetModuleFileNameExW(process_handle, None, filename_buffer, 260)
     ctypes.windll.kernel32.CloseHandle(process_handle)
     if result:
         return Path(filename_buffer.value)
-    else:
-        raise RuntimeError(f"Cannot get executable path for process {pid}.")
+    raise RuntimeError(f'Cannot get executable path for process {pid}.')
 
 
 def play_sound(path: str | Path):
     """
-    Plays sound using windows engine.
+    Plays sound using the Windows sound engine.
 
-    :param path: path to sound (.wav)
+    :param path: Path to .wav sound.
     """
     with suppress(Exception):
         winsound.PlaySound(str(path), winsound.SND_ASYNC)
@@ -86,9 +88,9 @@ def get_time_since_last_input() -> int:
     last_input_info.cbSize = ctypes.sizeof(LASTINPUTINFO)
 
     if ctypes.windll.user32.GetLastInputInfo(ctypes.byref(last_input_info)):
-        current_time = GetTickCount64()
+        current_time = ctypes.windll.kernel32.GetTickCount()
         idle_time_ms = current_time - last_input_info.dwTime
-        return idle_time_ms // 1000
+        return max(idle_time_ms // 1000, 0)  # thanks to TomasBorsje (PR #22)
     return 0
 
 
