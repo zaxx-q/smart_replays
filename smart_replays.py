@@ -352,10 +352,10 @@ class PropertiesNames:
     ALIASES_LIST_PROP = 'aliases_list'
     ALIASES_DESC_TEXT = 'aliases_desc'
 
-    # # Aliases parsing error texts
-    # ALIASES_PATH_EXISTS_TEXT = 'aliases_path_exists_err'
-    # ALIASES_INVALID_FORMAT_TEXT = 'aliases_invalid_format_err'
-    # ALIASES_INVALID_CHARACTERS_TEXT = 'aliases_invalid_characters_err'
+    # Aliases parsing error texts
+    ALIASES_PATH_EXISTS_TEXT = 'aliases_path_exists_err'
+    ALIASES_INVALID_FORMAT_TEXT = 'aliases_invalid_format_err'
+    ALIASES_INVALID_CHARACTERS_TEXT = 'aliases_invalid_characters_err'
 
     # Export / Import aliases section
     ALIASES_EXPORT_PATH_PROP = 'aliases_export_path'
@@ -799,6 +799,42 @@ def setup_aliases_settings(group_obj):
         type=obs.OBS_TEXT_INFO,
     )
 
+    err_text_1 = obs.obs_properties_add_text(
+        props=group_obj,
+        name=PropertiesNames.ALIASES_INVALID_CHARACTERS_TEXT,
+        description="""
+    <div style="font-size: 14px">
+    <span style="color: red">Invalid path or clip name value.<br></span>
+    <span style="color: orange">Clip name cannot contain <code style="color: cyan">< > / \\ | * ? : " %</code> characters.<br>
+    Path cannot contain <code style="color: cyan">< > | * ? " %</code> characters.</span>
+    </div>
+    """,
+        type=obs.OBS_TEXT_INFO
+    )
+
+    err_text_2 = obs.obs_properties_add_text(
+        props=group_obj,
+        name=PropertiesNames.ALIASES_PATH_EXISTS_TEXT,
+        description="""<div style="font-size: 14px; color: red">This path has already been added to the list.</div>""",
+        type=obs.OBS_TEXT_INFO
+    )
+
+    err_text_3 = obs.obs_properties_add_text(
+        props=group_obj,
+        name=PropertiesNames.ALIASES_INVALID_FORMAT_TEXT,
+        description="""
+    <div style="font-size: 14px">
+    <span style="color: red">Invalid format.<br></span>
+    <span style="color: orange">Required format: DISK:\\path\\to\\folder\\or\\executable > ClipName<br></span>
+    <span style="color: lightgreen">Example: C:\\Program Files\\Minecraft > Minecraft</span>
+    </div>""",
+        type=obs.OBS_TEXT_INFO
+    )
+
+    obs.obs_property_set_visible(err_text_1, False)
+    obs.obs_property_set_visible(err_text_2, False)
+    obs.obs_property_set_visible(err_text_3, False)
+
     aliases_list = obs.obs_properties_add_editable_list(
         props=group_obj,
         name=PropertiesNames.ALIASES_LIST_PROP,
@@ -961,10 +997,9 @@ def update_aliases_callback(p, prop, data):
     """
     Checks the list of aliases and updates aliases menu (shows / hides error texts).
     """
-    python_exe = os.path.join(
-        get_obs_config('Python', 'Path64bit', str, ConfigTypes.USER),
-        'pythonw.exe',
-    )
+    invalid_format_err_text = obs.obs_properties_get(p, PropertiesNames.ALIASES_INVALID_FORMAT_TEXT)
+    invalid_chars_err_text = obs.obs_properties_get(p, PropertiesNames.ALIASES_INVALID_CHARACTERS_TEXT)
+    path_exists_err_text = obs.obs_properties_get(p, PropertiesNames.ALIASES_PATH_EXISTS_TEXT)
 
     settings_json: dict = json.loads(obs.obs_data_get_json(data))
     if not settings_json:
@@ -972,29 +1007,31 @@ def update_aliases_callback(p, prop, data):
 
     try:
         load_aliases(settings_json)
+        obs.obs_property_set_visible(invalid_format_err_text, False)
+        obs.obs_property_set_visible(invalid_chars_err_text, False)
+        obs.obs_property_set_visible(path_exists_err_text, False)
         return True
+
+    except AliasInvalidCharacters as e:
+        obs.obs_property_set_visible(invalid_format_err_text, False)
+        obs.obs_property_set_visible(invalid_chars_err_text, True)
+        obs.obs_property_set_visible(path_exists_err_text, False)
+        index = e.index
+
+    except AliasInvalidFormat as e:
+        obs.obs_property_set_visible(invalid_format_err_text, True)
+        obs.obs_property_set_visible(invalid_chars_err_text, False)
+        obs.obs_property_set_visible(path_exists_err_text, False)
+        index = e.index
+
+    except AliasPathAlreadyExists as e:
+        obs.obs_property_set_visible(invalid_format_err_text, False)
+        obs.obs_property_set_visible(invalid_chars_err_text, False)
+        obs.obs_property_set_visible(path_exists_err_text, True)
+        index = e.index
 
     except AliasParsingError as e:
         index = e.index
-
-        if isinstance(e, AliasInvalidCharacters):
-            error_text = (
-                'Invalid path or clip name value.\n'
-                'Clip name cannot contain < < / \\ | * ? : " % characters.\n'
-                'Path cannot contain < > | * ? " % characters.'
-            )
-        elif isinstance(e, AliasInvalidFormat):
-            error_text = (
-                'Invalid alias format.\n'
-                'Required format: DISK:\\path\\to\\folder\\or\\executable > NameYouWantToSee.\n'
-                'Example: C:\\Program Files\\Minecraft > Minecraft'
-            )
-        elif isinstance(e, AliasPathAlreadyExists):
-            error_text = 'This path has already been added to the list.'
-        else:
-            error_text = 'Unknown error'
-
-        subprocess.Popen([python_exe, __file__, 'error', error_text])
 
     # If error in parsing
     settings_json[PropertiesNames.ALIASES_LIST_PROP].pop(index)
