@@ -338,6 +338,10 @@ class PropertiesNames:
     NOTIFY_CLIPS_ON_SUCCESS_PATH_PROP = 'notify_clips_on_success_path'
     NOTIFY_CLIPS_ON_FAILURE_PROP = 'notify_clips_on_failure'
     NOTIFY_CLIPS_ON_FAILURE_PATH_PROP = 'notify_clips_on_failure_path'
+    NOTIFY_BUFFER_ON_START_PROP = 'notify_buffer_on_start'
+    NOTIFY_BUFFER_ON_START_PATH_PROP = 'notify_buffer_on_start_path'
+    NOTIFY_BUFFER_ON_STOP_PROP = 'notify_buffer_on_stop'
+    NOTIFY_BUFFER_ON_STOP_PATH_PROP = 'notify_buffer_on_stop_path'
     NOTIFY_VIDEOS_ON_SUCCESS_PROP = 'notify_videos_on_success'
     NOTIFY_VIDEOS_ON_SUCCESS_PATH_PROP = 'notify_videos_on_success_path'
     NOTIFY_VIDEOS_ON_FAILURE_PROP = 'notify_videos_on_failure'
@@ -346,6 +350,8 @@ class PropertiesNames:
     # Popup notification settings
     POPUP_CLIPS_ON_SUCCESS_PROP = 'popup_clips_on_success'
     POPUP_CLIPS_ON_FAILURE_PROP = 'popup_clips_on_failure'
+    POPUP_BUFFER_ON_START_PROP = 'popup_buffer_on_start'
+    POPUP_BUFFER_ON_STOP_PROP = 'popup_buffer_on_stop'
     POPUP_VIDEOS_ON_SUCCESS_PROP = 'popup_videos_on_success'
     POPUP_VIDEOS_ON_FAILURE_PROP = 'popup_videos_on_failure'
     POPUP_PATH_DISPLAY_MODE_PROP = 'prop_popup_path_display_mode'
@@ -706,7 +712,7 @@ def setup_notifications_settings(group_obj):
     notification_success_prop = obs.obs_properties_add_bool(
         props=group_obj,
         name=PropertiesNames.NOTIFY_CLIPS_ON_SUCCESS_PROP,
-        description='On success',
+        description='On clip saved',
     )
     success_path_prop = obs.obs_properties_add_path(
         props=group_obj,
@@ -720,11 +726,39 @@ def setup_notifications_settings(group_obj):
     notification_failure_prop = obs.obs_properties_add_bool(
         props=group_obj,
         name=PropertiesNames.NOTIFY_CLIPS_ON_FAILURE_PROP,
-        description='On failure',
+        description='On clip save failure',
     )
     failure_path_prop = obs.obs_properties_add_path(
         props=group_obj,
         name=PropertiesNames.NOTIFY_CLIPS_ON_FAILURE_PATH_PROP,
+        description='',
+        type=obs.OBS_PATH_FILE,
+        filter=None,
+        default_path='C:\\',
+    )
+
+    notification_buffer_start_prop = obs.obs_properties_add_bool(
+        props=group_obj,
+        name=PropertiesNames.NOTIFY_BUFFER_ON_START_PROP,
+        description='On replay buffer started',
+    )
+    buffer_start_path_prop = obs.obs_properties_add_path(
+        props=group_obj,
+        name=PropertiesNames.NOTIFY_BUFFER_ON_START_PATH_PROP,
+        description='',
+        type=obs.OBS_PATH_FILE,
+        filter=None,
+        default_path='C:\\',
+    )
+
+    notification_buffer_stop_prop = obs.obs_properties_add_bool(
+        props=group_obj,
+        name=PropertiesNames.NOTIFY_BUFFER_ON_STOP_PROP,
+        description='On replay buffer stopped',
+    )
+    buffer_stop_path_prop = obs.obs_properties_add_path(
+        props=group_obj,
+        name=PropertiesNames.NOTIFY_BUFFER_ON_STOP_PATH_PROP,
         description='',
         type=obs.OBS_PATH_FILE,
         filter=None,
@@ -743,6 +777,18 @@ def setup_notifications_settings(group_obj):
             VARIABLES.script_settings, PropertiesNames.NOTIFY_CLIPS_ON_FAILURE_PROP,
         ),
     )
+    obs.obs_property_set_visible(
+        buffer_start_path_prop,
+        obs.obs_data_get_bool(
+            VARIABLES.script_settings, PropertiesNames.NOTIFY_BUFFER_ON_START_PROP,
+        ),
+    )
+    obs.obs_property_set_visible(
+        buffer_stop_path_prop,
+        obs.obs_data_get_bool(
+            VARIABLES.script_settings, PropertiesNames.NOTIFY_BUFFER_ON_STOP_PROP,
+        ),
+    )
 
     # ----- Callbacks ------
     obs.obs_property_set_modified_callback(
@@ -753,19 +799,39 @@ def setup_notifications_settings(group_obj):
         notification_failure_prop,
         update_notifications_menu_callback,
     )
+    obs.obs_property_set_modified_callback(
+        notification_buffer_start_prop,
+        update_notifications_menu_callback,
+    )
+    obs.obs_property_set_modified_callback(
+        notification_buffer_stop_prop,
+        update_notifications_menu_callback,
+    )
 
 
 def setup_popup_notification_settings(group_obj):
     obs.obs_properties_add_bool(
         props=group_obj,
         name=PropertiesNames.POPUP_CLIPS_ON_SUCCESS_PROP,
-        description='On success',
+        description='On clip saved',
     )
 
     obs.obs_properties_add_bool(
         props=group_obj,
         name=PropertiesNames.POPUP_CLIPS_ON_FAILURE_PROP,
-        description='On failure',
+        description='On clip save failure',
+    )
+
+    obs.obs_properties_add_bool(
+        props=group_obj,
+        name=PropertiesNames.POPUP_BUFFER_ON_START_PROP,
+        description='On replay buffer started',
+    )
+
+    obs.obs_properties_add_bool(
+        props=group_obj,
+        name=PropertiesNames.POPUP_BUFFER_ON_STOP_PROP,
+        description='On replay buffer stopped',
     )
 
     popup_path_type = obs.obs_properties_add_list(
@@ -1158,12 +1224,22 @@ def update_notifications_menu_callback(p, prop, data):
     failure_path_prop = obs.obs_properties_get(
         p, PropertiesNames.NOTIFY_CLIPS_ON_FAILURE_PATH_PROP,
     )
+    buffer_start_path_prop = obs.obs_properties_get(
+        p, PropertiesNames.NOTIFY_BUFFER_ON_START_PATH_PROP,
+    )
+    buffer_stop_path_prop = obs.obs_properties_get(
+        p, PropertiesNames.NOTIFY_BUFFER_ON_STOP_PATH_PROP,
+    )
 
     on_success = obs.obs_data_get_bool(data, PropertiesNames.NOTIFY_CLIPS_ON_SUCCESS_PROP)
     on_failure = obs.obs_data_get_bool(data, PropertiesNames.NOTIFY_CLIPS_ON_FAILURE_PROP)
+    on_buffer_start = obs.obs_data_get_bool(data, PropertiesNames.NOTIFY_BUFFER_ON_START_PROP)
+    on_buffer_stop = obs.obs_data_get_bool(data, PropertiesNames.NOTIFY_BUFFER_ON_STOP_PROP)
 
     obs.obs_property_set_visible(success_path_prop, on_success)
     obs.obs_property_set_visible(failure_path_prop, on_failure)
+    obs.obs_property_set_visible(buffer_start_path_prop, on_buffer_start)
+    obs.obs_property_set_visible(buffer_stop_path_prop, on_buffer_stop)
     return True
 
 
@@ -1567,6 +1643,48 @@ def notify(success: bool, clip_path: Path, path_display_mode: PopupPathDisplayMo
             )
 
 
+def notify_buffer_state(started: bool):
+    """
+    Plays sound and/or shows popup notification when replay buffer starts or stops.
+    """
+    sound_notifications = obs.obs_data_get_bool(
+        VARIABLES.script_settings,
+        PropertiesNames.SOUND_NOTIFICATION_SETTINGS_GROUP,
+    )
+    popup_notifications = obs.obs_data_get_bool(
+        VARIABLES.script_settings,
+        PropertiesNames.POPUP_NOTIFICATION_SETTINGS_GROUP,
+    )
+
+    if started:
+        sound_prop = PropertiesNames.NOTIFY_BUFFER_ON_START_PROP
+        sound_path_prop = PropertiesNames.NOTIFY_BUFFER_ON_START_PATH_PROP
+        popup_prop = PropertiesNames.POPUP_BUFFER_ON_START_PROP
+        title = 'Replay Buffer'
+        message = 'Replay buffer started.'
+        color = '#78B900'
+    else:
+        sound_prop = PropertiesNames.NOTIFY_BUFFER_ON_STOP_PROP
+        sound_path_prop = PropertiesNames.NOTIFY_BUFFER_ON_STOP_PATH_PROP
+        popup_prop = PropertiesNames.POPUP_BUFFER_ON_STOP_PROP
+        title = 'Replay Buffer'
+        message = 'Replay buffer stopped.'
+        color = '#C00000'
+
+    if sound_notifications and obs.obs_data_get_bool(VARIABLES.script_settings, sound_prop):
+        path = obs.obs_data_get_string(VARIABLES.script_settings, sound_path_prop)
+        play_sound(path)
+
+    if popup_notifications and obs.obs_data_get_bool(VARIABLES.script_settings, popup_prop):
+        python_exe = os.path.join(
+            get_obs_config('Python', 'Path64bit', str, ConfigTypes.APP),
+            'pythonw.exe',
+        )
+        subprocess.Popen(
+            [python_exe, __file__, 'notification', title, message, color],
+        )
+
+
 def load_aliases(script_settings_dict: dict):
     """
     Loads aliases to `VARIABLES.aliases`.
@@ -1924,6 +2042,7 @@ def on_buffer_recording_started_callback(event):
     """
     Resets and starts recording executables history.
     Starts replay buffer auto restart loop.
+    Plays start sound / shows start popup if enabled.
     """
     if event is not obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED:
         return
@@ -1940,11 +2059,15 @@ def on_buffer_recording_started_callback(event):
     ):
         obs.timer_add(restart_replay_buffering_callback, restart_loop_time * 1000)
 
+    # Notify: replay buffer started
+    notify_buffer_state(started=True)
+
 
 def on_buffer_recording_stopped_callback(event):
     """
     Stops recording executables history.
     Stops replay buffer auto restart loop.
+    Plays stop sound / shows stop popup if enabled.
     """
     if event is not obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED:
         return
@@ -1952,6 +2075,9 @@ def on_buffer_recording_stopped_callback(event):
     obs.timer_remove(append_clip_exe_history)
     obs.timer_remove(restart_replay_buffering_callback)
     VARIABLES.clip_exe_history.clear()
+
+    # Notify: replay buffer stopped
+    notify_buffer_state(started=False)
 
 
 def on_buffer_save_callback(event):
@@ -2131,8 +2257,12 @@ def script_defaults(s):
 
     obs.obs_data_set_default_bool(s, PropertiesNames.NOTIFY_CLIPS_ON_SUCCESS_PROP, False)
     obs.obs_data_set_default_bool(s, PropertiesNames.NOTIFY_CLIPS_ON_FAILURE_PROP, False)
+    obs.obs_data_set_default_bool(s, PropertiesNames.NOTIFY_BUFFER_ON_START_PROP, False)
+    obs.obs_data_set_default_bool(s, PropertiesNames.NOTIFY_BUFFER_ON_STOP_PROP, False)
     obs.obs_data_set_default_bool(s, PropertiesNames.POPUP_CLIPS_ON_SUCCESS_PROP, False)
     obs.obs_data_set_default_bool(s, PropertiesNames.POPUP_CLIPS_ON_FAILURE_PROP, False)
+    obs.obs_data_set_default_bool(s, PropertiesNames.POPUP_BUFFER_ON_START_PROP, False)
+    obs.obs_data_set_default_bool(s, PropertiesNames.POPUP_BUFFER_ON_STOP_PROP, False)
     obs.obs_data_set_default_int(
         s,
         PropertiesNames.POPUP_PATH_DISPLAY_MODE_PROP,
