@@ -273,6 +273,8 @@ class VARIABLES:
     script_settings = None
     hotkey_ids: dict = {}
     force_mode = None
+    instant_replay_active: bool = False
+    instant_replay_oneshot: bool = False
 
 
 class ConfigTypes(Enum):
@@ -368,6 +370,13 @@ class PropertiesNames:
     RESTART_BUFFER_LOOP_PROP = 'restart_buffer_loop'
     RESTART_BUFFER_LOOP_TEXT = 'restart_buffer_loop_desc'
 
+    # Instant Replay / Media Player settings
+    INSTANT_REPLAY_SETTINGS_GROUP = 'instant_replay_settings'
+    INSTANT_REPLAY_ENABLED_PROP = 'instant_replay_enabled'
+    INSTANT_REPLAY_PLAYER_PATH_PROP = 'instant_replay_player_path'
+    INSTANT_REPLAY_PLAYER_ARGS_PROP = 'instant_replay_player_args'
+    INSTANT_REPLAY_DELETE_AFTER_PROP = 'instant_replay_delete_after'
+
     # Hotkeys
     SAVE_BUFFER_MODE_1_HOTKEY = 'save_buffer_force_mode_1'
     SAVE_BUFFER_MODE_2_HOTKEY = 'save_buffer_force_mode_2'
@@ -376,6 +385,7 @@ class PropertiesNames:
     SAVE_VIDEO_MODE_1_HOTKEY = 'save_video_force_mode_1'
     SAVE_VIDEO_MODE_2_HOTKEY = 'save_video_force_mode_2'
     SAVE_VIDEO_MODE_3_HOTKEY = 'save_video_force_mode_3'
+    INSTANT_REPLAY_HOTKEY = 'instant_replay_hotkey'
 
 
 # -------------------- exceptions.py --------------------
@@ -915,6 +925,37 @@ To disable scheduled restarts, set the value to 0.""",
     )
 
 
+def setup_instant_replay_settings(group_obj):
+    """Sets up the Instant Replay settings group properties."""
+    obs.obs_properties_add_bool(
+        props=group_obj,
+        name=PropertiesNames.INSTANT_REPLAY_ENABLED_PROP,
+        description='Open clip in media player after saving',
+    )
+
+    obs.obs_properties_add_path(
+        props=group_obj,
+        name=PropertiesNames.INSTANT_REPLAY_PLAYER_PATH_PROP,
+        description='Media player executable (leave empty for mpv in PATH)',
+        type=obs.OBS_PATH_FILE,
+        filter='Executable (*.exe)',
+        default_path=None,
+    )
+
+    obs.obs_properties_add_text(
+        props=group_obj,
+        name=PropertiesNames.INSTANT_REPLAY_PLAYER_ARGS_PROP,
+        description='Extra player arguments',
+        type=obs.OBS_TEXT_DEFAULT,
+    )
+
+    obs.obs_properties_add_bool(
+        props=group_obj,
+        name=PropertiesNames.INSTANT_REPLAY_DELETE_AFTER_PROP,
+        description='Move clip to Recycle Bin after player closes',
+    )
+
+
 def script_properties():
     p = obs.obs_properties_create()  # main properties object
 
@@ -938,6 +979,7 @@ def script_properties():
     popup_gr = obs.obs_properties_create()
     aliases_gr = obs.obs_properties_create()
     other_gr = obs.obs_properties_create()
+    instant_replay_gr = obs.obs_properties_create()
 
     obs.obs_properties_add_group(
         p,
@@ -971,6 +1013,13 @@ def script_properties():
     obs.obs_properties_add_group(
         p, PropertiesNames.OTHER_SETTINGS_GROUP, 'Other', obs.OBS_GROUP_NORMAL, other_gr,
     )
+    obs.obs_properties_add_group(
+        p,
+        PropertiesNames.INSTANT_REPLAY_SETTINGS_GROUP,
+        'Instant Replay',
+        obs.OBS_GROUP_NORMAL,
+        instant_replay_gr,
+    )
 
     # ------ Setup properties ------
     setup_clip_paths_settings(clip_path_gr)
@@ -979,6 +1028,7 @@ def script_properties():
     setup_popup_notification_settings(popup_gr)
     setup_aliases_settings(aliases_gr)
     setup_other_settings(other_gr)
+    setup_instant_replay_settings(instant_replay_gr)
 
     return p
 
@@ -1744,6 +1794,131 @@ def save_buffer_with_force_mode(mode: ClipNamingModes):
     obs.obs_frontend_replay_buffer_save()
 
 
+# -------------------- instant_replay.py --------------------
+def get_player_executable() -> str:
+    """Returns the configured media player path, or 'mpv' if not set."""
+    player_path = obs.obs_data_get_string(
+        VARIABLES.script_settings,
+        PropertiesNames.INSTANT_REPLAY_PLAYER_PATH_PROP,
+    )
+    return player_path if player_path else 'mpv'
+
+
+def send_to_recycle_bin(filepath: str) -> bool:
+    """Moves a file to the Windows Recycle Bin using SHFileOperationW."""
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [
+            ('hwnd', wintypes.HWND),
+            ('wFunc', wintypes.UINT),
+            ('pFrom', wintypes.LPCWSTR),
+            ('pTo', wintypes.LPCWSTR),
+            ('fFlags', wintypes.WORD),
+            ('fAnyOperationsAborted', wintypes.BOOL),
+            ('hNameMappings', ctypes.c_void_p),
+            ('lpszProgressTitle', wintypes.LPCWSTR),
+        ]
+
+    FO_DELETE = 0x0003
+    FOF_ALLOWUNDO = 0x0040
+    FOF_NOCONFIRMATION = 0x0010
+    FOF_SILENT = 0x0004
+
+    # pFrom must be double-null terminated
+    file_op = SHFILEOPSTRUCTW()
+    file_op.hwnd = None
+    file_op.wFunc = FO_DELETE
+    file_op.pFrom = filepath + '\0'
+    file_op.pTo = None
+    file_op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT
+
+    result = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(file_op))
+    return result == 0
+
+
+def launch_player_and_cleanup(filepath: str):
+    """
+    Launches the configured media player, waits for it to exit,
+    then optionally sends the file to the Recycle Bin.
+    Runs in a background thread.
+    """
+    player_exe = get_player_executable()
+    extra_args = obs.obs_data_get_string(
+        VARIABLES.script_settings,
+        PropertiesNames.INSTANT_REPLAY_PLAYER_ARGS_PROP,
+    )
+    delete_after = obs.obs_data_get_bool(
+        VARIABLES.script_settings,
+        PropertiesNames.INSTANT_REPLAY_DELETE_AFTER_PROP,
+    )
+
+    cmd = [player_exe, filepath]
+    if extra_args:
+        cmd.extend(extra_args.split())
+
+    _print(f'Launching media player: {" ".join(cmd)}')
+
+    try:
+        proc = subprocess.Popen(cmd)
+        proc.wait()  # Block this thread until player closes
+        _print('Media player closed.')
+
+        if delete_after and os.path.exists(filepath):
+            _print(f'Moving to Recycle Bin: {filepath}')
+            if send_to_recycle_bin(filepath):
+                _print('File moved to Recycle Bin.')
+            else:
+                _print('Failed to move file to Recycle Bin.')
+    except FileNotFoundError:
+        _print(f'Media player not found: {player_exe}')
+        _print('Make sure MPV (or your chosen player) is installed and in PATH, '
+               'or set the full path in the script settings.')
+    except Exception:
+        _print('Error launching media player.')
+        _print(traceback.format_exc())
+    finally:
+        VARIABLES.instant_replay_active = False
+
+
+def maybe_launch_instant_replay(clip_path: Path):
+    """
+    If instant replay is enabled (or oneshot flag is set), launches the media player
+    in a background thread. Called after a clip is successfully saved and moved.
+    """
+    enabled = obs.obs_data_get_bool(
+        VARIABLES.script_settings,
+        PropertiesNames.INSTANT_REPLAY_ENABLED_PROP,
+    )
+    oneshot = VARIABLES.instant_replay_oneshot
+
+    if not enabled and not oneshot:
+        return
+
+    VARIABLES.instant_replay_oneshot = False
+
+    if VARIABLES.instant_replay_active:
+        _print('Instant replay already active, skipping.')
+        return
+
+    VARIABLES.instant_replay_active = True
+    Thread(
+        target=launch_player_and_cleanup,
+        args=(str(clip_path),),
+        daemon=True,
+    ).start()
+
+
+def instant_replay_hotkey_handler(pressed):
+    """Saves the replay buffer and ensures the player opens (one-shot override)."""
+    if not pressed:
+        return
+    if not obs.obs_frontend_replay_buffer_active():
+        return
+    # Temporarily force instant replay on for this save, even if the global toggle is off
+    VARIABLES.instant_replay_oneshot = True
+    obs.obs_frontend_replay_buffer_save()
+
+
 # -------------------- obs_events_callbacks.py --------------------
 def on_buffer_recording_started_callback(event):
     """
@@ -1804,6 +1979,7 @@ def on_buffer_save_callback(event):
             CONSTANTS.CLIPS_FORCE_MODE_LOCK.release()
 
         notify(True, path, path_display_mode=path_display_type)
+        maybe_launch_instant_replay(path)
     except:
         _print('An error occurred while moving file to the new destination.')
         _print(traceback.format_exc())
@@ -1913,6 +2089,11 @@ def load_hotkeys():
             if pressed
             else None,
         ),
+        (
+            PropertiesNames.INSTANT_REPLAY_HOTKEY,
+            '[Smart Replays] Instant Replay (save + open in player)',
+            lambda pressed: instant_replay_hotkey_handler(pressed),
+        ),
     )
 
     for key_name, key_desc, key_callback in keys:
@@ -1960,6 +2141,12 @@ def script_defaults(s):
 
     obs.obs_data_set_default_int(s, PropertiesNames.RESTART_BUFFER_LOOP_PROP, 3600)
     obs.obs_data_set_default_bool(s, PropertiesNames.RESTART_BUFFER_PROP, True)
+
+    # Instant Replay defaults
+    obs.obs_data_set_default_bool(s, PropertiesNames.INSTANT_REPLAY_ENABLED_PROP, False)
+    obs.obs_data_set_default_string(s, PropertiesNames.INSTANT_REPLAY_PLAYER_PATH_PROP, '')
+    obs.obs_data_set_default_string(s, PropertiesNames.INSTANT_REPLAY_PLAYER_ARGS_PROP, '')
+    obs.obs_data_set_default_bool(s, PropertiesNames.INSTANT_REPLAY_DELETE_AFTER_PROP, False)
 
     arr = obs.obs_data_array_create()
     for index, i in enumerate(CONSTANTS.DEFAULT_ALIASES):
@@ -2013,6 +2200,8 @@ def script_load(script_settings):
 def script_unload():
     obs.timer_remove(append_clip_exe_history)
     obs.timer_remove(restart_replay_buffering_callback)
+    VARIABLES.instant_replay_active = False
+    VARIABLES.instant_replay_oneshot = False
 
     _print('Script unloaded.')
 
@@ -2020,11 +2209,11 @@ def script_unload():
 def script_description():
     return f"""
 <div style="font-size: 60pt; text-align: center;">
-Smart Replays 
+Smart Replays
 </div>
 
 <div style="font-size: 12pt; text-align: left;">
-Smart Replays is an OBS script whose main purpose is to save clips with different names and to separate folders depending on the application being recorded (imitating NVIDIA Shadow Play functionality). This script also has additional functionality, such as sound and pop-up notifications, auto-restart of the replay buffer, etc.
+Smart Replays is an OBS script whose main purpose is to save clips with different names and to separate folders depending on the application being recorded (imitating NVIDIA Shadow Play functionality). This script also has additional functionality, such as sound and pop-up notifications, auto-restart of the replay buffer, instant replay preview in a media player (e.g. MPV), etc.
 </div>
 
 <div style="font-size: 10pt; text-align: left; margin-top: 20px;">
