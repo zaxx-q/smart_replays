@@ -102,11 +102,13 @@ class ScrollingText:
 
 
 class NotificationWindow:
-    def __init__(self, title: str, message: str, primary_color: str = '#78B900'):
+    def __init__(self, title: str, message: str, primary_color: str = '#78B900', file_path: str | None = None):
         self.title = title
         self.message = message
         self.primary_color = primary_color
         self.bg_color = '#000000'
+        self.file_path = file_path
+        self._clicked = False
 
         self.root = tk.Tk()
         self.root.withdraw()
@@ -179,6 +181,14 @@ class NotificationWindow:
             on_finish_callback=self.on_text_anim_finished_callback,
         )
 
+        # Bind click events for file interaction
+        if self.file_path:
+            for widget in (self.window, self.second_frame, self.content_frame,
+                           self.title_label, self.canvas):
+                widget.bind('<Button-1>', self._on_left_click)
+                widget.bind('<Button-3>', self._on_right_click)
+                widget.config(cursor='hand2')
+
     def animate_frame(self, frame: tk.Frame, target_w, delay: float = 0.00001, speed: int = 3):
         init_w, init_h = frame.winfo_width(), self.wnd_h
         speed = speed if init_w < target_w else -speed
@@ -209,9 +219,33 @@ class NotificationWindow:
         self.window.destroy()
         self.root.destroy()
 
+    def _on_left_click(self, event=None):
+        """Left click: open the file itself."""
+        if self._clicked or not self.file_path:
+            return
+        self._clicked = True
+        try:
+            os.startfile(self.file_path)
+        except Exception:
+            pass
+        self.close()
+
+    def _on_right_click(self, event=None):
+        """Right click: open the containing directory and select the file."""
+        if self._clicked or not self.file_path:
+            return
+        self._clicked = True
+        try:
+            file_path = os.path.abspath(self.file_path)
+            subprocess.Popen(['explorer', '/select,', file_path])
+        except Exception:
+            pass
+        self.close()
+
     def on_text_anim_finished_callback(self):
         time.sleep(2.5)
-        self.close()
+        if not self._clicked:
+            self.close()
 
 
 def show_error_window(error_text: str):
@@ -234,7 +268,8 @@ def main():
         t = sys.argv[2] if len(sys.argv) > 2 else 'Test Title'
         m = sys.argv[3] if len(sys.argv) > 3 else 'Test Message'
         color = sys.argv[4] if len(sys.argv) > 4 else '#76B900'
-        NotificationWindow(t, m, color).show()
+        file_path = sys.argv[5] if len(sys.argv) > 5 else None
+        NotificationWindow(t, m, color, file_path=file_path).show()
     sys.exit(0)
 
 
@@ -1591,6 +1626,9 @@ def notify(success: bool, clip_path: Path, path_display_mode: PopupPathDisplayMo
         'pythonw.exe',
     )
 
+    # Keep original path for click actions
+    original_clip_path = clip_path
+
     if path_display_mode == PopupPathDisplayModes.JUST_FILE:
         clip_path = clip_path.name
     elif path_display_mode == PopupPathDisplayModes.JUST_FOLDER:
@@ -1614,7 +1652,8 @@ def notify(success: bool, clip_path: Path, path_display_mode: PopupPathDisplayMo
             PropertiesNames.POPUP_CLIPS_ON_SUCCESS_PROP,
         ):
             subprocess.Popen(
-                [python_exe, __file__, 'notification', 'Clip saved', f'Clip saved to {clip_path}'],
+                [python_exe, __file__, 'notification', 'Clip saved', f'Clip saved to {clip_path}',
+                 '#78B900', str(original_clip_path)],
             )
     else:
         if sound_notifications and obs.obs_data_get_bool(
