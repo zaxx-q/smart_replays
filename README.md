@@ -3,7 +3,7 @@
 </div>
 
 Smart Replays is an OBS script whose main purpose is to save clips with different names and to separate folders depending on the application being recorded (imitating NVIDIA Shadow Play functionality).
-This script also has additional functionality, such as sound and pop-up notifications, auto-restart of the replay buffer, etc.
+This script also has additional functionality, such as sound and pop-up notifications, auto-restart of the replay buffer, instant replay preview in a media player (e.g. MPV), etc.
 
 ![overview](https://github.com/user-attachments/assets/82c8e163-ae2a-4ace-90ca-f4c052aa67e3)
 
@@ -16,26 +16,21 @@ This script also has additional functionality, such as sound and pop-up notifica
 > [!WARNING]  
 > This script is designed for Windows OS only
 
+# Table of Content
 
-# Table of content
-* [⭐ Features](#features)
-* [⚙️ Requirements](#requirements)
-* [🔷 More about this script](#more-about-script)
-
-
-# Features
-
-* [Automatic clip name changing and saving in to separate folder depending on](#clip-naming-and-saving)
-    - the name of an active app (.exe file name) at the moment of clip saving
-    - the name of an app (.exe file name) that was active most of the time during the clip recording
-    - the name of the current scene
-* [Ability to set hotkeys for each of the modes above](#hotkeys)
-* [Ability to set clip file name template](#clip-filename-template)
-* [Ability to set custom clip names for individual applications/folders](#custom-names)
-* [Sound notifications with the ability to set your own sound](#sound-notifications)
-* [Pop-up NVIDIA-like notifications](#pop-up-notifications)
-* [Cyclic restart of replay buffer](#cyclic-buffer-restarting)
-* [Automatic restarting the replay buffer after clip saving](#restarting-the-replay-buffer-after-saving-a-clip)
+- [Table of Content](#table-of-content)
+- [Requirements](#requirements)
+- [Features](#features)
+  - [Clip naming and saving](#clip-naming-and-saving)
+  - [Hotkeys](#hotkeys)
+  - [Clip filename template](#clip-filename-template)
+  - [Custom names](#custom-names)
+  - [Sound notifications](#sound-notifications)
+  - [Pop-up notifications](#pop-up-notifications)
+  - [Buffer start/stop notifications](#buffer-startstop-notifications)
+  - [Instant Replay](#instant-replay)
+  - [Cyclic buffer restarting](#cyclic-buffer-restarting)
+  - [Restarting the replay buffer after saving a clip](#restarting-the-replay-buffer-after-saving-a-clip)
 
 
 # Requirements
@@ -47,17 +42,18 @@ The script does not require any third-party libraries, however, Python must be i
 
 <hr />
 
-# More about script
+# Features
 ## Clip naming and saving
 The main purpose of the script is to automatically change clip names depending on the recorded window, as well as to sort clips into folders.
 
 ![different_folders](https://github.com/user-attachments/assets/b5db2e73-d717-4379-87d5-c1ca0ee83587)
 ![names](https://github.com/user-attachments/assets/355a0772-bdd0-42ac-975f-95d252dafa0c)
 
-There are 3 modes of clip title naming:
+There are 4 modes of clip title naming:
 * by the name of an active app (.exe file name) at the moment of clip saving
 * by the name of an app (.exe file name) that was active most of the time during the clip recording
 * by the name of the current OBS scene
+* by the program name as shown in Task Manager (cleaned of special characters)
 
 ![different_modes](https://github.com/user-attachments/assets/b0755804-ccdf-424b-99b7-991d82364b3f)
 
@@ -114,6 +110,24 @@ You can enable pop-up notifications, which are the same as Nvidia Shadow Play (o
 ![popup_success](https://github.com/user-attachments/assets/0a4cc1bb-4780-4c86-918a-efeaf2b023f5)
 
 ![popup_failure](https://github.com/user-attachments/assets/7a774432-ac16-4ee8-bfd9-9f402675168a)
+
+
+## Buffer start/stop notifications
+You can set separate sound and popup notifications for when the replay buffer starts or stops. This lets you know at a glance whether the buffer is active without checking OBS.
+
+Configure these in the **Sound notifications** and **Popup notifications** groups in the script settings.
+
+
+## Instant Replay
+Open saved clips immediately in a media player (e.g. MPV, VLC) for quick review. After the player closes, the clip can optionally be sent to the Recycle Bin — perfect for reviewing plays and discarding ones you don't want to keep.
+
+**Settings:**
+* **Open clip in media player after saving** — global toggle
+* **Media player executable** — path to the player binary (leave empty to use `mpv` from PATH)
+* **Extra player arguments** — additional command-line flags for the player
+* **Move clip to Recycle Bin after player closes** — auto-cleanup toggle
+
+**Hotkey:** A dedicated **Instant Replay** hotkey is available in `Settings → Hotkeys`. Pressing it saves the replay and opens the player regardless of the global toggle setting.
 
 
 ## Cyclic buffer restarting
