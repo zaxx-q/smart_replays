@@ -1621,7 +1621,7 @@ def notify(success: bool, clip_path: Path, path_display_mode: PopupPathDisplayMo
         VARIABLES.script_settings,
         PropertiesNames.POPUP_NOTIFICATION_SETTINGS_GROUP,
     )
-    _python_path = get_obs_config('Python', 'Path64bit', str, ConfigTypes.APP)
+    _python_path = get_obs_config('Python', 'Path64bit', str, ConfigTypes.USER)
     python_exe = os.path.join(_python_path, 'pythonw.exe') if _python_path else None
 
     # Keep original path for click actions
@@ -1713,7 +1713,7 @@ def notify_buffer_state(started: bool):
         play_sound(path)
 
     if popup_notifications and obs.obs_data_get_bool(VARIABLES.script_settings, popup_prop):
-        python_path = get_obs_config('Python', 'Path64bit', str, ConfigTypes.APP)
+        python_path = get_obs_config('Python', 'Path64bit', str, ConfigTypes.USER)
         if not python_path:
             _print('Popup notification skipped: Python path not configured in OBS.')
             return
