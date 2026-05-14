@@ -58,8 +58,18 @@ There are 4 modes of clip title naming:
 ![different_modes](https://github.com/user-attachments/assets/b0755804-ccdf-424b-99b7-991d82364b3f)
 
 ## Hotkeys
-You can register any hotkeys for any of the modes.
-Pressing the hotkeys will save the clip in the corresponding mode without changing the mode globally.
+The script registers the following hotkeys in OBS. Assign key bindings in **File → Settings → Hotkeys** — none are pre-bound by default.
+
+| OBS Hotkey Label | What it does |
+|---|---|
+| `[Smart Replays] Save buffer (active exe)` | Saves the replay buffer and names the clip after the **foreground `.exe` at the moment of pressing** (e.g. `cs2`, `notepad`). Aliases are applied if configured. |
+| `[Smart Replays] Save buffer (most recorded exe)` | Saves the replay buffer and names the clip after the **`.exe` that held focus for the most cumulative seconds** during the buffer window. Useful if you alt-tab frequently but still want the clip named after the game. |
+| `[Smart Replays] Save buffer (active scene)` | Saves the replay buffer and names the clip after the **current OBS scene name**. |
+| `[Smart Replays] Save buffer (program description)` | Saves the replay buffer and names the clip using the **human-readable program description** from the executable's Windows file version info (the "Description" column in Task Manager). Falls back to the `.exe` stem if no description is available. |
+| `[Smart Replays] Instant Replay (save + open in player)` | Saves the replay buffer **and immediately opens the clip in the configured media player**, even if the global *"Open clip in media player after saving"* toggle is off. See [Instant Replay](#instant-replay) for player configuration. |
+
+> [!NOTE]
+> The four *Save buffer* hotkeys act as **one-time overrides**: they save the clip using the specified naming mode without permanently changing the mode selected in the script settings. The global default mode is used for all other saves.
 
 ![hotkeys](https://github.com/user-attachments/assets/0eee6b68-f1c3-4fd8-8acd-19ec5b5b7c48)
 
@@ -99,7 +109,7 @@ The script provides the ability to import and export a list of custom names.
 
 
 ## Sound notifications
-You can set custom `.wav` sounds on successful and unsuccessful clip saves.
+You can set custom `.wav` sounds on successful and unsuccessful clip saves, and on start/stop replay buffer.
 
 ![sound_notifications](https://github.com/user-attachments/assets/d6fdb925-58ab-4453-9c80-9b30957d7e79)
 
