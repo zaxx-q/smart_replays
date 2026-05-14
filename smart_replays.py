@@ -1596,8 +1596,10 @@ def get_base_path(script_settings: Any | None = None) -> Path:
 def restart_replay_buffering():
     """
     Restarts replay buffering, obviously -_-
+    The caller must set VARIABLES.is_restarting_buffer = True before spawning
+    this in a thread if notifications should be suppressed.
+    The flag is cleared by on_buffer_recording_started_callback on the main thread.
     """
-    VARIABLES.is_restarting_buffer = True
     _print('Stopping replay buffering...')
     replay_output = obs.obs_frontend_get_replay_buffer_output()
     obs.obs_frontend_replay_buffer_stop()
@@ -1608,7 +1610,6 @@ def restart_replay_buffering():
     _print('Starting replay buffering...')
     obs.obs_frontend_replay_buffer_start()
     _print('Replay buffering started.')
-    VARIABLES.is_restarting_buffer = False
 
 
 # -------------------- script_helpers.py --------------------
@@ -2088,6 +2089,10 @@ def on_buffer_recording_started_callback(event):
     if event is not obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED:
         return
 
+    # Capture and clear the restart flag (must happen on main thread)
+    is_internal_restart = VARIABLES.is_restarting_buffer
+    VARIABLES.is_restarting_buffer = False
+
     # Reset and restart exe history
     VARIABLES.clip_exe_history = deque([], maxlen=get_replay_buffer_max_time())
     _print(f'Exe history deque created. Maxlen={VARIABLES.clip_exe_history.maxlen}.')
@@ -2101,7 +2106,7 @@ def on_buffer_recording_started_callback(event):
         obs.timer_add(restart_replay_buffering_callback, restart_loop_time * 1000)
 
     # Notify: replay buffer started (skip if this is an internal restart)
-    if not VARIABLES.is_restarting_buffer:
+    if not is_internal_restart:
         notify_buffer_state(started=True)
 
 
@@ -2141,6 +2146,7 @@ def on_buffer_save_callback(event):
             # IMPORTANT
             # I don't know why, but it seems like stopping and starting replay buffering should be in the separate thread.
             # Otherwise it can "stuck" on stopping.
+            VARIABLES.is_restarting_buffer = True
             Thread(target=restart_replay_buffering, daemon=True).start()
 
         if VARIABLES.force_mode:
@@ -2203,6 +2209,7 @@ def restart_replay_buffering_callback():
     # IMPORTANT
     # I don't know why, but it seems like stopping and starting replay buffering should be in the separate thread.
     # Otherwise it can "stuck" at stopping state.
+    VARIABLES.is_restarting_buffer = True
     Thread(target=restart_replay_buffering, daemon=True).start()
     # I don't re-add this callback to timer again, cz it will be automatically added in on buffering start callback.
 
