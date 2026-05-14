@@ -55,7 +55,7 @@ There are 4 modes of clip title naming:
 * by the name of the current OBS scene
 * by the program name as shown in Task Manager (cleaned of special characters)
 
-![different_modes](https://github.com/user-attachments/assets/b0755804-ccdf-424b-99b7-991d82364b3f)
+<img width="714" height="110" alt="different saving modes" src="https://github.com/user-attachments/assets/a33dcd71-7420-4377-8c50-5d68bb5d2120" />
 
 ## Hotkeys
 The script registers the following hotkeys in OBS. Assign key bindings in **File → Settings → Hotkeys** — none are pre-bound by default.
@@ -71,8 +71,7 @@ The script registers the following hotkeys in OBS. Assign key bindings in **File
 > [!NOTE]
 > The four *Save buffer* hotkeys act as **one-time overrides**: they save the clip using the specified naming mode without permanently changing the mode selected in the script settings. The global default mode is used for all other saves.
 
-![hotkeys](https://github.com/user-attachments/assets/0eee6b68-f1c3-4fd8-8acd-19ec5b5b7c48)
-
+<img width="747" height="257" alt="hotkeys" src="https://github.com/user-attachments/assets/36380575-2ae3-4f36-8ed8-a75048448cba" />
 
 ## Clip filename template
 You can set a template for the clip file name by using variables with the clip name and save time.
@@ -111,7 +110,7 @@ The script provides the ability to import and export a list of custom names.
 ## Sound notifications
 You can set custom `.wav` sounds on successful and unsuccessful clip saves, and on start/stop replay buffer.
 
-![sound_notifications](https://github.com/user-attachments/assets/d6fdb925-58ab-4453-9c80-9b30957d7e79)
+<img width="619" height="321" alt="sound notifications" src="https://github.com/user-attachments/assets/19bb5648-6a21-4412-a994-1c4ddd881e90" />
 
 
 ## Pop-up notifications
