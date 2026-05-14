@@ -1621,10 +1621,8 @@ def notify(success: bool, clip_path: Path, path_display_mode: PopupPathDisplayMo
         VARIABLES.script_settings,
         PropertiesNames.POPUP_NOTIFICATION_SETTINGS_GROUP,
     )
-    python_exe = os.path.join(
-        get_obs_config('Python', 'Path64bit', str, ConfigTypes.APP),
-        'pythonw.exe',
-    )
+    _python_path = get_obs_config('Python', 'Path64bit', str, ConfigTypes.APP)
+    python_exe = os.path.join(_python_path, 'pythonw.exe') if _python_path else None
 
     # Keep original path for click actions
     original_clip_path = clip_path
@@ -1647,7 +1645,7 @@ def notify(success: bool, clip_path: Path, path_display_mode: PopupPathDisplayMo
             )
             play_sound(path)
 
-        if popup_notifications and obs.obs_data_get_bool(
+        if python_exe and popup_notifications and obs.obs_data_get_bool(
             VARIABLES.script_settings,
             PropertiesNames.POPUP_CLIPS_ON_SUCCESS_PROP,
         ):
@@ -1666,7 +1664,7 @@ def notify(success: bool, clip_path: Path, path_display_mode: PopupPathDisplayMo
             )
             play_sound(path)
 
-        if popup_notifications and obs.obs_data_get_bool(
+        if python_exe and popup_notifications and obs.obs_data_get_bool(
             VARIABLES.script_settings,
             PropertiesNames.POPUP_CLIPS_ON_FAILURE_PROP,
         ):
@@ -1715,10 +1713,11 @@ def notify_buffer_state(started: bool):
         play_sound(path)
 
     if popup_notifications and obs.obs_data_get_bool(VARIABLES.script_settings, popup_prop):
-        python_exe = os.path.join(
-            get_obs_config('Python', 'Path64bit', str, ConfigTypes.APP),
-            'pythonw.exe',
-        )
+        python_path = get_obs_config('Python', 'Path64bit', str, ConfigTypes.APP)
+        if not python_path:
+            _print('Popup notification skipped: Python path not configured in OBS.')
+            return
+        python_exe = os.path.join(python_path, 'pythonw.exe')
         subprocess.Popen(
             [python_exe, __file__, 'notification', title, message, color],
         )
