@@ -310,6 +310,7 @@ class VARIABLES:
     force_mode = None
     instant_replay_active: bool = False
     instant_replay_oneshot: bool = False
+    is_restarting_buffer: bool = False
 
 
 class ConfigTypes(Enum):
@@ -1596,6 +1597,7 @@ def restart_replay_buffering():
     """
     Restarts replay buffering, obviously -_-
     """
+    VARIABLES.is_restarting_buffer = True
     _print('Stopping replay buffering...')
     replay_output = obs.obs_frontend_get_replay_buffer_output()
     obs.obs_frontend_replay_buffer_stop()
@@ -1606,6 +1608,7 @@ def restart_replay_buffering():
     _print('Starting replay buffering...')
     obs.obs_frontend_replay_buffer_start()
     _print('Replay buffering started.')
+    VARIABLES.is_restarting_buffer = False
 
 
 # -------------------- script_helpers.py --------------------
@@ -2097,8 +2100,9 @@ def on_buffer_recording_started_callback(event):
     ):
         obs.timer_add(restart_replay_buffering_callback, restart_loop_time * 1000)
 
-    # Notify: replay buffer started
-    notify_buffer_state(started=True)
+    # Notify: replay buffer started (skip if this is an internal restart)
+    if not VARIABLES.is_restarting_buffer:
+        notify_buffer_state(started=True)
 
 
 def on_buffer_recording_stopped_callback(event):
@@ -2114,8 +2118,9 @@ def on_buffer_recording_stopped_callback(event):
     obs.timer_remove(restart_replay_buffering_callback)
     VARIABLES.clip_exe_history.clear()
 
-    # Notify: replay buffer stopped
-    notify_buffer_state(started=False)
+    # Notify: replay buffer stopped (skip if this is an internal restart)
+    if not VARIABLES.is_restarting_buffer:
+        notify_buffer_state(started=False)
 
 
 def on_buffer_save_callback(event):
